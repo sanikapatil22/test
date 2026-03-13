@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import Image from "next/image";
 import Link from "next/link";
 import { formatName } from "@/lib/utils";
+import { TodoForm, TodoListItem } from "@/components/todo";
 
 export default async function UserProfile({
   params,
@@ -16,8 +17,8 @@ export default async function UserProfile({
   const user = await prisma.user.findUnique({
     where: { id: parseInt(id) },
     include: {
-      posts: {
-        orderBy: { id: "desc" },
+      todos: {
+        orderBy: [{ completed: "asc" }, { createdAt: "desc" }],
       },
     },
   });
@@ -27,9 +28,8 @@ export default async function UserProfile({
   }
 
   const isOwnProfile = session?.user?.email === user.email;
-  const posts = isOwnProfile
-    ? user.posts
-    : user.posts.filter((post) => post.published);
+  const todos = isOwnProfile ? user.todos : user.todos.filter((todo) => !todo.completed);
+  const completedTodos = user.todos.filter((todo) => todo.completed).length;
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white">
@@ -59,7 +59,7 @@ export default async function UserProfile({
                 href="/"
                 className="text-gray-500 hover:text-gray-700 transition-colors"
               >
-                ← Back to all users
+                ← Back to dashboard
               </Link>
             </div>
           </div>
@@ -68,87 +68,29 @@ export default async function UserProfile({
         <div className="space-y-6">
           <div className="flex items-center justify-between">
             <h2 className="text-2xl font-bold text-gray-900">
-              Published Posts
+              {isOwnProfile ? "Your Todos" : `${formatName(user.name)}'s Open Todos`}
             </h2>
-            {isOwnProfile && (
-              <Link
-                href="/posts/new"
-                className="inline-flex items-center gap-2 bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg font-medium transition-colors"
-              >
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 4v16m8-8H4"
-                  />
-                </svg>
-                New Post
-              </Link>
-            )}
+            <span className="text-sm text-gray-500">
+              {completedTodos} completed / {user.todos.length} total
+            </span>
           </div>
-          {posts.length === 0 ? (
+
+          {isOwnProfile && <TodoForm />}
+
+          {todos.length === 0 ? (
             <div className="bg-white rounded-lg border border-gray-100 p-8 text-center">
               <p className="text-gray-500 mb-4">
                 {isOwnProfile
-                  ? "You haven't published any posts yet."
-                  : "No published posts yet."}
+                  ? "You have no todos yet."
+                  : "No open todos right now."}
               </p>
-              {isOwnProfile && (
-                <Link
-                  href="/posts/new"
-                  className="inline-flex items-center gap-2 text-blue-500 hover:text-blue-600 font-medium transition-colors"
-                >
-                  <svg
-                    className="w-5 h-5"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 4v16m8-8H4"
-                    />
-                  </svg>
-                  Write your first post
-                </Link>
-              )}
             </div>
           ) : (
-            <div className="grid gap-4">
-              {posts.map((post) => (
-                <Link
-                  key={post.id}
-                  href={`/posts/${post.id}`}
-                  className="block transition-transform hover:scale-[1.01]"
-                >
-                  <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-6 hover:shadow-md transition-shadow">
-                    <div className="flex items-center justify-between mb-2">
-                      <h3 className="text-xl font-semibold text-gray-900">
-                        {post.title}
-                      </h3>
-                      {!post.published && (
-                        <span className="px-2 py-1 text-xs font-medium bg-gray-100 text-gray-600 rounded">
-                          Draft
-                        </span>
-                      )}
-                    </div>
-                    {post.content && (
-                      <p className="text-gray-600 line-clamp-2">
-                        {post.content}
-                      </p>
-                    )}
-                  </div>
-                </Link>
+            <ul className="space-y-3">
+              {todos.map((todo) => (
+                <TodoListItem key={todo.id} todo={todo} />
               ))}
-            </div>
+            </ul>
           )}
         </div>
       </div>

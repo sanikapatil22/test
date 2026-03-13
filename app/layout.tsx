@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Superblog",
-  description: "Superblog is a blog platform for the modern age.",
+  title: "TodoFlow",
+  description: "TodoFlow is an authenticated todo app built with Next.js and Prisma.",
 };
 
 export default function RootLayout({

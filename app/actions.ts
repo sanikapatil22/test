@@ -2,100 +2,134 @@
 
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
-import { containsProfanity } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-export async function publishPost(formData: FormData) {
-  const session = await auth();
-  if (!session?.user) {
-    redirect("/");
-  }
-
-  const title = formData.get("title") as string;
-  const content = formData.get("content") as string;
-  const postId = formData.get("postId") as string;
-
-  if (!title?.trim()) {
-    throw new Error("Title is required");
-  }
-
-  if (containsProfanity(content)) {
-    throw new Error("Content contains profanity");
-  }
-
-  const post = await prisma.post.upsert({
-    where: {
-      id: parseInt(postId ?? "-1"),
-      author: {
-        email: session.user.email!,
-      },
-    },
-    update: {
-      title: title.trim(),
-      content: content?.trim(),
-      published: true,
-    },
-    create: {
-      title: title.trim(),
-      content: content?.trim(),
-      published: true,
-      author: {
-        connect: {
-          email: session.user.email!,
-        },
-      },
-    },
-  });
-
-  revalidatePath(`/posts/${post.id}`);
-  revalidatePath("/posts");
-  redirect(`/posts/${post.id}`);
+function normalizeNullableString(value: FormDataEntryValue | null): string | null {
+  const text = (value as string | null)?.trim();
+  return text ? text : null;
 }
 
-export async function saveDraft(formData: FormData) {
+export async function createTodo(formData: FormData) {
   const session = await auth();
-  if (!session?.user) {
+  if (!session?.user?.email) {
     redirect("/");
   }
 
   const title = formData.get("title") as string;
-  const content = formData.get("content") as string;
-  const postId = formData.get("postId") as string;
+  const description = normalizeNullableString(formData.get("description"));
+  const dueDateValue = normalizeNullableString(formData.get("dueDate"));
 
   if (!title?.trim()) {
     throw new Error("Title is required");
   }
 
-  if (containsProfanity(content)) {
-    throw new Error("Content contains profanity");
-  }
-
-  const post = await prisma.post.upsert({
-    where: {
-      id: parseInt(postId ?? "-1"),
-      author: {
-        email: session.user.email!,
-      },
-    },
-    update: {
+  await prisma.todo.create({
+    data: {
       title: title.trim(),
-      content: content?.trim(),
-      published: false,
-    },
-    create: {
-      title: title.trim(),
-      content: content?.trim(),
-      published: false,
-      author: {
-        connect: {
-          email: session.user.email!,
-        },
+      description,
+      dueDate: dueDateValue ? new Date(dueDateValue) : null,
+      user: {
+        connect: { email: session.user.email },
       },
     },
   });
 
-  revalidatePath(`/posts/${post.id}`);
-  revalidatePath("/posts");
-  redirect(`/posts/${post.id}`);
+  revalidatePath("/");
+}
+
+export async function updateTodo(formData: FormData) {
+  const session = await auth();
+  if (!session?.user?.email) {
+    redirect("/");
+  }
+
+  const todoId = Number(formData.get("todoId"));
+  const title = formData.get("title") as string;
+  const description = normalizeNullableString(formData.get("description"));
+  const dueDateValue = normalizeNullableString(formData.get("dueDate"));
+
+  if (!todoId) {
+    throw new Error("Todo ID is required");
+  }
+
+  if (!title?.trim()) {
+    throw new Error("Title is required");
+  }
+
+  const result = await prisma.todo.updateMany({
+    where: {
+      id: todoId,
+      user: { email: session.user.email },
+    },
+    data: {
+      title: title.trim(),
+      description,
+      dueDate: dueDateValue ? new Date(dueDateValue) : null,
+    },
+  });
+
+  if (result.count === 0) {
+    throw new Error("Todo not found");
+  }
+
+  revalidatePath("/");
+  revalidatePath(`/users/${session.user.id}`);
+}
+
+export async function toggleTodo(formData: FormData) {
+  const session = await auth();
+  if (!session?.user?.email) {
+    redirect("/");
+  }
+
+  const todoId = Number(formData.get("todoId"));
+  const completed = formData.get("completed") === "true";
+
+  if (!todoId) {
+    throw new Error("Todo ID is required");
+  }
+
+  const result = await prisma.todo.updateMany({
+    where: {
+      id: todoId,
+      user: { email: session.user.email },
+    },
+    data: {
+      completed,
+    },
+  });
+
+  if (result.count === 0) {
+    throw new Error("Todo not found");
+  }
+
+  revalidatePath("/");
+  revalidatePath(`/users/${session.user.id}`);
+}
+
+export async function deleteTodo(formData: FormData) {
+  const session = await auth();
+  if (!session?.user?.email) {
+    redirect("/");
+  }
+
+  const todoId = Number(formData.get("todoId"));
+  if (!todoId) {
+    throw new Error("Todo ID is required");
+  }
+
+  const result = await prisma.todo.deleteMany({
+    where: {
+      id: todoId,
+      user: { email: session.user.email },
+    },
+  });
+
+  if (result.count === 0) {
+    throw new Error("Todo not found");
+  }
+
+  revalidatePath("/");
+  revalidatePath(`/users/${session.user.id}`);
 }
